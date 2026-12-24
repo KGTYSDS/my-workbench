@@ -1,0 +1,43 @@
+# dependencies and build outputs
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# local environment / private project configuration
+.env
+.env.*
+!.env.example
+.env.local
+.env.*.local
+
+# real project data, local seeds, backups and sync snapshots
+/数据/
+/src/seed/local/
+/local-data/
+*.local.md
+*_前端同步备份_*/
+*_提交备份/
+*.bak
+*.backup
+*.zip
+*.7z
+
+# legacy prototype, internal notes / diagrams, original site exports
+/_legacy_vanilla/
+/docs/
+/计划完成与当前承诺的分账关系图.png
+/*.png
+*.har
+
+# internal tests and fixtures contain project-specific expected values
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+/src/test/
+
+# editor / OS / logs
+.DS_Store
+Thumbs.db
+*.log
