@@ -4,7 +4,7 @@ import {
   ListTodo, Menu, MessageSquareWarning, ShieldAlert, X, type LucideIcon,
 } from 'lucide-react';
 import { Toast } from './components/ui';
-import { PROJECT_CONFIG } from './config/project';
+import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { useHashRoute, type ViewId } from './hooks/useHashRoute';
 import { formatISO } from './domain/dates';
 import { isIssueClosed } from './domain/derive';
@@ -62,7 +62,7 @@ const TITLES: Record<ViewId, { title: string; subtitle: string }> = {
 export default function App() {
   const [route] = useHashRoute();
   const [menuOpen, setMenuOpen] = useState(false);
-  const { state, savedAt, folderSync, persistenceError } = useWorkbench();
+  const { state, savedAt, folderSync, persistenceError, project } = useWorkbench();
   const meta = TITLES[route];
   const today = new Date();
   const weekday = ['日', '一', '二', '三', '四', '五', '六'][today.getDay()];
@@ -110,10 +110,11 @@ export default function App() {
       <aside className={`sidebar ${menuOpen ? 'is-open' : ''}`} aria-label="主导航">
         <div className="brand">
           <span className="brand-mark"><i /><i /><i /></span>
-          <div><b>{PROJECT_CONFIG.name}</b><small>{PROJECT_CONFIG.subtitle}</small></div>
+          <div><b>项目工作台</b><small>本地多项目交付工作台</small></div>
           <button type="button" className="sidebar-close" onClick={() => setMenuOpen(false)} aria-label="关闭导航"><X size={20} /></button>
         </div>
-        <div className="baseline-tag"><span>W1 BASELINE</span><b>{PROJECT_CONFIG.w1Anchor}</b></div>
+        <ProjectSwitcher />
+        <div className="baseline-tag"><span>W1 BASELINE</span><b>{project.w1Anchor}</b></div>
         <nav className="side-nav">
           {(['监控', '现场', '向上', '数据'] as const).map((group) => (
             <div className="nav-group" key={group}>
@@ -150,7 +151,7 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-left">
             <button type="button" className="mobile-menu-btn" onClick={() => setMenuOpen(true)} aria-label="打开导航"><Menu size={21} /></button>
-            <div><span className="topbar-eyebrow">{meta.subtitle}</span><h1>{meta.title}</h1></div>
+            <div><span className="topbar-eyebrow">{project.name} · {meta.subtitle}</span><h1>{meta.title}</h1></div>
           </div>
           <div className="topbar-right">
             <div className="date-block"><CalendarGlyph /><span><b>{today.getMonth() + 1} 月 {today.getDate()} 日</b><small>星期{weekday} · {today.getFullYear()}</small></span></div>
@@ -204,7 +205,7 @@ export default function App() {
           )}
           {views[route]}
         </main>
-        <footer className="app-footer"><span>{PROJECT_CONFIG.name} · 本地交付工作台 v2</span><span>浏览器自动保存 · 磁盘 Markdown 需手动写回 · <a href="#/data">备份与本地同步</a></span></footer>
+        <footer className="app-footer"><span>{project.name} · 本地交付工作台 v2</span><span>浏览器自动保存 · 磁盘 Markdown 需手动写回 · <a href="#/data">备份与本地同步</a></span></footer>
       </div>
       <Toast />
       <span className="sr-only" data-testid="current-route">{route}</span>

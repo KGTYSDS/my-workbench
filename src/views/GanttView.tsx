@@ -1,6 +1,5 @@
 import { CalendarRange, CircleAlert } from 'lucide-react';
 import type { CSSProperties } from 'react';
-import { PROJECT_CONFIG } from '../config/project';
 import { EmptyState, PageIntro } from '../components/ui';
 import { buildGanttWeeks, deriveTasks, type TaskInsight } from '../domain/derive';
 import { formatISO } from '../domain/dates';
@@ -26,11 +25,11 @@ const TONE_LABEL: Record<string, string> = {
 };
 
 export function GanttView() {
-  const { state } = useWorkbench();
+  const { state, project } = useWorkbench();
   const insights = deriveTasks(state.tasks);
   const maxDrift = Math.max(0, ...insights.map((i) => i.drift));
   const extraWeeks = Math.ceil(maxDrift / 7);
-  const weeks = buildGanttWeeks(state.tasks, extraWeeks);
+  const weeks = buildGanttWeeks(state.tasks, extraWeeks, project.w1Anchor);
   const firstWeek = weeks[0]?.week ?? 0;
   const totalWeeks = weeks.length || 1;
   const scheduled = insights.filter((i) => i.task.startWeek !== null);
@@ -58,7 +57,7 @@ export function GanttView() {
       <PageIntro
         eyebrow="DELIVERY TIMELINE"
         title="甘特视图"
-        description={`以 ${PROJECT_CONFIG.w1Anchor}（W1 基准日）为锚点，对照计划跨度与重新承诺后的跨度。`}
+        description={`以 ${project.w1Anchor}（W1 基准日）为锚点，对照计划跨度与重新承诺后的跨度。`}
         actions={<span className="soft-chip"><CalendarRange size={15} />W{firstWeek}–W{weeks[weeks.length - 1]?.week ?? firstWeek} · {totalWeeks} 周</span>}
       />
 
@@ -126,7 +125,7 @@ export function GanttView() {
           <div className="unscheduled-list">{unscheduled.map((item) => <span key={item.task.id}><b>{item.task.id}</b>{item.task.name}</span>)}</div>
         </section>
       )}
-      <p className="view-footnote">当前日期 {formatISO(new Date())}；周标签按 W1 = {PROJECT_CONFIG.w1Anchor} 推算。</p>
+      <p className="view-footnote">当前日期 {formatISO(new Date())}；周标签按 W1 = {project.w1Anchor} 推算。</p>
     </div>
   );
 }

@@ -79,8 +79,8 @@ function ReportPreview({ markdown }: { markdown: string }) {
 }
 
 export function ReportView() {
-  const { state, dispatch, notify } = useWorkbench();
-  const draft = useMemo(() => generateReportDraft(state, new Date()), [state]);
+  const { state, dispatch, notify, project } = useWorkbench();
+  const draft = useMemo(() => generateReportDraft(state, new Date(), project.reportAudience), [state, project.reportAudience]);
   const custom = state.weeklyReport.customized;
   const value = custom ? state.weeklyReport.body : draft;
   const [viewMode, setViewMode] = useState<'split' | 'edit' | 'preview'>('split');

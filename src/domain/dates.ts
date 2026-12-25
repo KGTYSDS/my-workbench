@@ -48,11 +48,13 @@ export function addDays(date: Date, days: number): Date {
   return d;
 }
 
-const [anchorYear, anchorMonth, anchorDay] = PROJECT_CONFIG.w1Anchor.split('-').map(Number);
-
-/** W1 基准日由 VITE_W1_ANCHOR 配置；第 n 周对应 基准日 + n × 7 天。 */
-export function weekDate(week: number): Date {
-  return addDays(new Date(anchorYear, anchorMonth - 1, anchorDay), week * 7);
+/**
+ * 第 n 周对应项目的 W1 基准日 + n × 7 天。
+ * 不传基准日时沿用本机配置，保持旧调用与既有测试兼容；多项目视图显式传入当前项目口径。
+ */
+export function weekDate(week: number, w1Anchor: string = PROJECT_CONFIG.w1Anchor): Date {
+  const anchor = parseLocalDate(w1Anchor) ?? parseLocalDate(PROJECT_CONFIG.w1Anchor) ?? new Date(2026, 8, 7);
+  return addDays(anchor, week * 7);
 }
 
 export function timestampSlug(date = new Date()): string {

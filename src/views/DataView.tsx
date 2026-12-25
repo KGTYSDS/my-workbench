@@ -4,7 +4,7 @@ import {
   ListPlus, Plus, RotateCcw, Save, Trash2, Upload,
 } from 'lucide-react';
 import { Button, FormField, Modal, PageIntro } from '../components/ui';
-import { PROJECT_CONFIG } from '../config/project';
+import { ProjectHub } from '../components/ProjectHub';
 import { formatDateTime, formatISO, timestampSlug } from '../domain/dates';
 import { parseWorkbench, serializeWorkbench } from '../domain/markdown';
 import { SOURCE_FILES, type DoneItem, type MarkdownFiles, type ReportMaterials, type UpcomingItem } from '../domain/model';
@@ -13,14 +13,14 @@ import {
   forgetDirectoryHandle, pickDataFolder, readMarkdownFileList, readMarkdownFolder,
   recallDirectoryHandle, rememberDirectoryHandle, supportsFolderSync, writeMarkdownFolder,
 } from '../lib/folderSync';
-import { STATE_KEY } from '../store/storage';
+import { LEGACY_PROJECT_ID, folderHandleKeyForProject, stateKeyForProject } from '../store/projectKeys';
 import { diskSyncStatus } from '../store/folderSyncStatus';
 import { useWorkbench } from '../store/WorkbenchContext';
 
 type MaterialMode = 'done' | 'upcoming' | 'closing';
 
 // 文件夹句柄保存在组件之外：在视图之间切换时不会丢失，本次页面会话内无需重新选择。
-let cachedFolderHandle: FileSystemDirectoryHandle | null = null;
+const cachedFolderHandles = new Map<string, FileSystemDirectoryHandle>();
 
 function parsedFilesToState(files: MarkdownFiles) {
   const next = parseWorkbench(files);
@@ -31,7 +31,10 @@ function parsedFilesToState(files: MarkdownFiles) {
 }
 
 export function DataView() {
-  const { state, dispatch, savedAt, storageBytes, persistenceError, snapshots, notify, createSnapshot, restoreSnapshot, replaceWithBackup, resetToSeed, exportJson, importJson, folderSync, markFolderSynced } = useWorkbench();
+  const { state, dispatch, savedAt, storageBytes, persistenceError, snapshots, notify, createSnapshot, restoreSnapshot, replaceWithBackup, resetToSeed, exportJson, importJson, folderSync, markFolderSynced, project } = useWorkbench();
+  const projectId = project.id;
+  const stateKey = stateKeyForProject(projectId);
+  const handleKey = folderHandleKeyForProject(projectId);
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const markdownInputRef = useRef<HTMLInputElement>(null);
   const [folderHandle, setFolderHandle] = useState<FileSystemDirectoryHandle | null>(null);
@@ -46,25 +49,29 @@ export function DataView() {
   useEffect(() => {
     let cancelled = false;
     if (!supportsFolderSync()) { setFolderChecked(true); return undefined; }
-    if (cachedFolderHandle) {
-      setFolderHandle(cachedFolderHandle);
+    const cached = cachedFolderHandles.get(projectId) ?? null;
+    setFolderHandle(cached);
+    if (cached) {
       setFolderChecked(true);
       return undefined;
     }
-    recallDirectoryHandle().then((handle) => {
+    setFolderChecked(false);
+    const request = projectId === LEGACY_PROJECT_ID ? recallDirectoryHandle() : recallDirectoryHandle(handleKey);
+    request.then((handle) => {
       if (!cancelled) {
-        cachedFolderHandle = handle;
+        if (handle) cachedFolderHandles.set(projectId, handle);
         setFolderHandle(handle);
         setFolderChecked(true);
       }
     }).catch(() => { if (!cancelled) setFolderChecked(true); });
     return () => { cancelled = true; };
-  }, []);
+  }, [projectId, handleKey]);
 
   function usePickedHandle(handle: FileSystemDirectoryHandle) {
-    cachedFolderHandle = handle;
+    cachedFolderHandles.set(projectId, handle);
     setFolderHandle(handle);
-    void rememberDirectoryHandle(handle);
+    if (projectId === LEGACY_PROJECT_ID) void rememberDirectoryHandle(handle);
+    else void rememberDirectoryHandle(handle, handleKey);
   }
 
   async function connectFolder() {
@@ -73,7 +80,7 @@ export function DataView() {
       const handle = await pickDataFolder();
       const files = await readMarkdownFolder(handle);
       const next = parsedFilesToState(files);
-      if (!window.confirm(`已读取文件夹「${handle.name}」中的 ${Object.keys(files).length} 个 Markdown 文件。\n将用它们替换当前浏览器里的数据（替换前会自动保存快照），继续吗？`)) return;
+      if (!window.confirm(`已读取文件夹「${handle.name}」中的 ${Object.keys(files).length} 个 Markdown 文件。\n将用它们替换当前项目「${project.name}」在浏览器里的数据（替换前会自动保存快照），继续吗？`)) return;
       replaceWithBackup(next, '从本地文件夹导入前自动备份');
       usePickedHandle(handle);
       markFolderSynced(next, { operation: 'read', folderName: handle.name, fileCount: Object.keys(files).length });
@@ -100,7 +107,7 @@ export function DataView() {
     try {
       const handle = folderHandle ?? await pickDataFolder();
       if (!folderHandle) usePickedHandle(handle);
-      if (!window.confirm(`将当前浏览器数据写回文件夹「${handle.name}」中的 ${SOURCE_FILES.length} 个 Markdown 文件。\n\n写入前会先在该文件夹内建立 _前端同步备份_时间戳 备份。确认写回吗？`)) return;
+      if (!window.confirm(`将当前项目「${project.name}」的浏览器数据写回文件夹「${handle.name}」中的 ${SOURCE_FILES.length} 个 Markdown 文件。\n\n写入前会先在该文件夹内建立 _前端同步备份_时间戳 备份。确认写回吗？`)) return;
       // 以发起写回时的快照作为磁盘版本；若写入期间这里又有新编辑，则当前版本会自动显示为“未回写”。
       const snapshot = state;
       const result = await writeMarkdownFolder(handle, serializeWorkbench(snapshot));
@@ -112,10 +119,11 @@ export function DataView() {
   }
 
   async function disconnectFolder() {
-    await forgetDirectoryHandle();
-    cachedFolderHandle = null;
+    if (projectId === LEGACY_PROJECT_ID) await forgetDirectoryHandle();
+    else await forgetDirectoryHandle(handleKey);
+    cachedFolderHandles.delete(projectId);
     setFolderHandle(null);
-    notify('已断开数据文件夹；浏览器本地数据仍然保留', 'info');
+    notify(`已断开项目「${project.name}」的数据文件夹；浏览器本地数据仍然保留`, 'info');
   }
 
   function exportBackup() {
@@ -140,7 +148,7 @@ export function DataView() {
   }
 
   function handleReset() {
-    if (!window.confirm('将浏览器中的全部台账恢复为最初随项目提供的数据？\n当前数据会先保存为快照，可在本页恢复。')) return;
+    if (!window.confirm(`将项目「${project.name}」在浏览器中的台账恢复为初始数据？\n当前数据会先保存为快照，可在本页恢复；不会改动磁盘原文。`)) return;
     resetToSeed();
   }
 
@@ -160,6 +168,8 @@ export function DataView() {
         description="纯前端、零后端。数据默认保存在浏览器 localStorage；也可以导出文件，或经你授权后与本地 Markdown 文件夹同步。"
       />
 
+      <ProjectHub />
+
       {persistenceError && <div className="form-error prominent">{persistenceError}</div>}
 
       <div className="storage-hero">
@@ -173,7 +183,7 @@ export function DataView() {
           <div><small>数据体积</small><strong>{storageKb.toFixed(1)} KB</strong></div>
           <div><small>历史快照</small><strong>{snapshots.length} / 8</strong></div>
         </div>
-        <code>{STATE_KEY}</code>
+        <code>{stateKey}</code>
       </div>
 
       <section className={`disk-state-panel is-${diskStatus}`} aria-label="磁盘同步状态" data-testid="disk-state-panel">
@@ -207,13 +217,13 @@ export function DataView() {
           <div className="action-list">
             <div className="action-row"><span className="action-icon teal"><Download size={18} /></span><div><b>导出完整 JSON 备份</b><small>包含任务、里程碑、风险、插单、待拍板、汇报素材与周报正文</small></div><Button size="sm" onClick={exportBackup}>导出 JSON</Button></div>
             <div className="action-row"><span className="action-icon blue"><Upload size={18} /></span><div><b>导入 JSON 备份</b><small>恢复之前导出的完整数据；导入前自动保留当前快照</small></div><input ref={jsonInputRef} type="file" accept=".json,application/json" hidden onChange={(e) => void importBackupFile(e.target.files?.[0])} /><Button size="sm" onClick={() => jsonInputRef.current?.click()}>导入 JSON</Button></div>
-            <div className="action-row"><span className="action-icon amber"><Save size={18} /></span><div><b>保存当前快照</b><small>最多保留最近 8 份；删除、重置、导入等操作也会自动留档</small></div><Button size="sm" icon={<Plus size={14} />} onClick={() => createSnapshot('手动快照')}>立即快照</Button></div>
-            <div className="action-row"><span className="action-icon red"><RotateCcw size={18} /></span><div><b>重置为初始数据</b><small>恢复到随项目提供的初始台账；仅影响浏览器本地数据，不会改动磁盘原文</small></div><Button size="sm" variant="danger" onClick={handleReset}>重置数据</Button></div>
+            <div className="action-row"><span className="action-icon amber"><Save size={18} /></span><div><b>保存当前快照</b><small>最多保留最近 8 份，仅属于当前项目；删除、重置、导入等操作也会自动留档</small></div><Button size="sm" icon={<Plus size={14} />} onClick={() => createSnapshot('手动快照')}>立即快照</Button></div>
+            <div className="action-row"><span className="action-icon red"><RotateCcw size={18} /></span><div><b>重置为初始数据</b><small>{project.initial === 'blank' ? '清空为新建时的空白模板' : '恢复到该项目的初始台账'}；仅影响当前项目的浏览器本地数据，不会改动磁盘原文</small></div><Button size="sm" variant="danger" onClick={handleReset}>重置数据</Button></div>
           </div>
         </section>
 
         <section className="panel">
-          <header className="panel-head"><div><h2>本地文件夹同步</h2><p>浏览器经你授权后可直接读写 Markdown，无需任何后端服务。</p></div><FolderSync size={20} className="head-icon" /></header>
+          <header className="panel-head"><div><h2>本地文件夹同步</h2><p>仅当前项目「{project.name}」使用此文件夹授权；浏览器经你授权后可直接读写 Markdown，无需任何后端服务。</p></div><FolderSync size={20} className="head-icon" /></header>
           <div className="folder-status-card">
             <span className={`folder-badge ${folderHandle ? 'is-connected' : ''}`}><FolderOpen size={22} /></span>
             <div>
@@ -262,12 +272,12 @@ export function DataView() {
       <section className="panel rule-panel">
         <header className="panel-head"><div><h2>口径速查</h2><p>看数之前先统一口径，避免把不同性质的延期混在一起。</p></div><Database size={20} className="head-icon" /></header>
         <div className="rule-grid">
-          <div><b>W1 基准日</b><p>{PROJECT_CONFIG.w1Anchor}（周一）。计划日期 = 基准日 + 周数 × 7 天，甘特周轴也从这里推算。</p></div>
+          <div><b>W1 基准日</b><p>当前项目为 {project.w1Anchor}。计划日期 = 项目基准日 + 周数 × 7 天，甘特周轴也从这里推算；可在项目设置中按项目分别调整。</p></div>
           <div><b>基线漂移</b><p>当前承诺 − 计划完成（天）。属于管理层 / 客户侧重新认账的延期；正式批准后可用「接受为新基线」归零。</p></div>
           <div><b>执行延期</b><p>今天 − 当前承诺（天）。仅在未完成且填写了当前承诺时计算；基线日期不会被自动当作承诺。</p></div>
           <div><b>WSJF 优先级</b><p>价值分（1–5）× 紧急度（1–3）÷ 预估人天，分值越大越优先。</p></div>
           <div><b>进周报</b><p>风险台账勾选「进入周报」的未关闭高优先风险进入草稿第三段；待答复事项进入第五段。</p></div>
-          <div><b>存储边界</b><p>localStorage 按「协议 + 主机 + 端口」隔离。清理站点数据会清掉它，请定期导出 JSON；磁盘 Markdown 只在你点击写回并确认后变化。磁盘同步状态仅记录上次成功对齐时的版本，不会自动监视文件夹。</p></div>
+          <div><b>存储边界</b><p>同一浏览器内再按项目隔离 localStorage、快照、磁盘同步状态与文件夹授权。清理站点数据会清掉这些本地副本，请定期导出 JSON；磁盘 Markdown 只在你点击写回并确认后变化，不会自动监视文件夹。</p></div>
         </div>
       </section>
 

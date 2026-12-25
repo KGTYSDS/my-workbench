@@ -1,10 +1,10 @@
 import { timestampSlug } from '../domain/dates';
 import { normalizeImportedFiles } from '../domain/markdown';
 import { SOURCE_FILES, type MarkdownFiles } from '../domain/model';
+import { LEGACY_FOLDER_HANDLE_KEY } from '../store/projectKeys';
 
 const DB_NAME = 'project-workbench-filesystem';
 const STORE_NAME = 'handles';
-const HANDLE_KEY = 'data-folder';
 
 export function supportsFolderSync(): boolean {
   return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
@@ -105,12 +105,12 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function rememberDirectoryHandle(handle: FileSystemDirectoryHandle): Promise<void> {
+export async function rememberDirectoryHandle(handle: FileSystemDirectoryHandle, storageKey = LEGACY_FOLDER_HANDLE_KEY): Promise<void> {
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(handle, HANDLE_KEY);
+      tx.objectStore(STORE_NAME).put(handle, storageKey);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -120,11 +120,11 @@ export async function rememberDirectoryHandle(handle: FileSystemDirectoryHandle)
   }
 }
 
-export async function recallDirectoryHandle(): Promise<FileSystemDirectoryHandle | null> {
+export async function recallDirectoryHandle(storageKey = LEGACY_FOLDER_HANDLE_KEY): Promise<FileSystemDirectoryHandle | null> {
   try {
     const db = await openDb();
     const handle = await new Promise<FileSystemDirectoryHandle | null>((resolve, reject) => {
-      const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(HANDLE_KEY);
+      const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(storageKey);
       request.onsuccess = () => resolve((request.result as FileSystemDirectoryHandle | undefined) ?? null);
       request.onerror = () => reject(request.error);
     });
@@ -135,12 +135,12 @@ export async function recallDirectoryHandle(): Promise<FileSystemDirectoryHandle
   }
 }
 
-export async function forgetDirectoryHandle(): Promise<void> {
+export async function forgetDirectoryHandle(storageKey = LEGACY_FOLDER_HANDLE_KEY): Promise<void> {
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(HANDLE_KEY);
+      tx.objectStore(STORE_NAME).delete(storageKey);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

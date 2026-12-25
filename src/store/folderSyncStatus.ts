@@ -1,7 +1,8 @@
 import type { WorkbenchState } from '../domain/model';
+import { FOLDER_SYNC_KEY, LEGACY_PROJECT_ID, folderSyncKeyForProject } from './projectKeys';
 
 /** 只记录“上次成功对齐磁盘时的版本”，不是业务数据副本，也不进入 JSON/Markdown 备份。 */
-export const FOLDER_SYNC_KEY = 'project-workbench.react.folder-sync.v1';
+export { FOLDER_SYNC_KEY };
 
 export type FolderSyncOperation = 'read' | 'write';
 export type DiskSyncStatus = 'unwritten' | 'pending' | 'synced';
@@ -66,18 +67,18 @@ export function normalizeFolderSyncRecord(value: unknown): FolderSyncRecord | nu
   };
 }
 
-export function loadFolderSyncRecord(): FolderSyncRecord | null {
+export function loadFolderSyncRecord(projectId = LEGACY_PROJECT_ID): FolderSyncRecord | null {
   try {
-    const raw = localStorage.getItem(FOLDER_SYNC_KEY);
+    const raw = localStorage.getItem(folderSyncKeyForProject(projectId));
     return raw ? normalizeFolderSyncRecord(JSON.parse(raw) as unknown) : null;
   } catch {
     return null;
   }
 }
 
-export function saveFolderSyncRecord(record: FolderSyncRecord): boolean {
+export function saveFolderSyncRecord(record: FolderSyncRecord, projectId = LEGACY_PROJECT_ID): boolean {
   try {
-    localStorage.setItem(FOLDER_SYNC_KEY, JSON.stringify(record));
+    localStorage.setItem(folderSyncKeyForProject(projectId), JSON.stringify(record));
     return true;
   } catch {
     return false;

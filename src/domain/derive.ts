@@ -162,7 +162,7 @@ export interface GanttWeek {
   label: string;
 }
 
-export function buildGanttWeeks(tasks: Task[], extraWeeks = 0): GanttWeek[] {
+export function buildGanttWeeks(tasks: Task[], extraWeeks = 0, w1Anchor?: string): GanttWeek[] {
   const weeks = tasks.flatMap((t) => {
     if (t.startWeek === null) return [];
     const end = t.endWeek === null ? t.startWeek : Math.max(t.startWeek, t.endWeek);
@@ -174,7 +174,7 @@ export function buildGanttWeeks(tasks: Task[], extraWeeks = 0): GanttWeek[] {
   const max = weeks.length ? Math.max(...weeks) : 8;
   const result: GanttWeek[] = [];
   for (let w = min; w <= max + extraWeeks; w += 1) {
-    const date = weekDate(w);
+    const date = weekDate(w, w1Anchor);
     result.push({ week: w, date, label: `${date.getMonth() + 1}/${date.getDate()}` });
   }
   return result;

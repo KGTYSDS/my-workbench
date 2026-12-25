@@ -12,7 +12,7 @@ function shortDate(date: Date): string {
  * 口径：本周成果按人工维护的汇报素材；下周计划只认落在未来 7 天的新承诺，
  * 已到期或逾期的历史承诺单独汇总，不自动挪入下周计划。
  */
-export function generateReportDraft(state: WorkbenchState, today = new Date()): string {
+export function generateReportDraft(state: WorkbenchState, today = new Date(), reportAudience = PROJECT_CONFIG.reportAudience): string {
   const committed = deriveTasks(state.tasks, today)
     .filter(({ done, cancelled, promise }) => !done && !cancelled && promise)
     .sort((a, b) => a.promise!.getTime() - b.promise!.getTime());
@@ -33,7 +33,7 @@ export function generateReportDraft(state: WorkbenchState, today = new Date()): 
   const month = today.getMonth() + 1;
   const lines: string[] = [];
 
-  lines.push(`**${PROJECT_CONFIG.reportAudience} ${month} 月情况同步：** 本周已完成 ${doneItems.length} 项；下周计划交付 ${planned.length} 项${backlog.length ? `（另有 ${backlog.length} 项历史承诺已到期或逾期，需重新排期）` : ''}；重点风险 ${risks.length} 项；文末有 ${openDecisions.length} 件事需要您定，时间截至 ${earliest ? shortDate(earliest) : '待定'}。`);
+  lines.push(`**${reportAudience} ${month} 月情况同步：** 本周已完成 ${doneItems.length} 项；下周计划交付 ${planned.length} 项${backlog.length ? `（另有 ${backlog.length} 项历史承诺已到期或逾期，需重新排期）` : ''}；重点风险 ${risks.length} 项；文末有 ${openDecisions.length} 件事需要您定，时间截至 ${earliest ? shortDate(earliest) : '待定'}。`);
   lines.push('');
   lines.push('### 一、本周已完成');
   doneItems.slice(0, 3).forEach((item) => lines.push(`- **${item.item}** —— ${item.result}${item.completedAt ? `（完成日 ${item.completedAt}）` : ''}`));
